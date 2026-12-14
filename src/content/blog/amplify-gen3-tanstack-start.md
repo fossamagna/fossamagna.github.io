@@ -20,7 +20,7 @@ DVT344 のスライドでは、Gen 3 の対象を「JavaScript apps and APIs, bu
 
 その次のスライドが「ANY NODE.JS SERVER」で、Node.js の `http`、Express、Hono が例に挙がり、次のビルドコマンドが紹介されていました。
 
-```json
+```jsonc
 "build": "npx @aws-amplifygen3/adapter-nodejs build --entrypoint server.js"
 ```
 
@@ -51,7 +51,10 @@ export default defineConfig(({ command }) => ({
 SSR が効いているかを見分けるために、トップページの loader からサーバー関数を呼び、レンダリング時刻と Node.js のバージョン、Lambda 上で動いているかどうかを表示するようにしました。
 
 ```tsx
-// src/routes/index.tsx
+// src/routes/index.tsx（抜粋）
+import { createFileRoute } from '@tanstack/react-router';
+import { createServerFn } from '@tanstack/react-start';
+
 const getServerInfo = createServerFn().handler(() => ({
   renderedAt: new Date().toISOString(),
   nodeVersion: process.version,
@@ -99,15 +102,23 @@ Vite の静的サイト扱いにはならず、Nitro の出力を `adapter-nodej
 - `package.json` から `nitro` を消しても、同じ設定が書かれた
 - `@tanstack/react-start` も消すと、`"build": "npm run build"` と `"output_directory": "dist"` になった
 
-どうやら `package.json` に `@tanstack/react-start` があるかどうかで判定しているようです。スライドの一覧には載っていませんが、CLI は TanStack Start を知っています。CLI 本体は AWS CLI に組み込まれていて OSS ではないので、ここは挙動からの推測です。
+どうやら `package.json` に `@tanstack/react-start` があるかどうかで判定しているようです。これはソースでも確かめられます。`aws amplifygen3` は AWS CLI のカスタマイズとして実装されていて、[aws/aws-cli の awscli/customizations/amplifygen3/](https://github.com/aws/aws-cli/tree/v2/awscli/customizations/amplifygen3) に公開されています。その中の `framework.py` に、次の定義がありました。
 
-注意点として、`nitro` を入れていなくても同じ設定が書かれます。Nitro を設定していないと `vite build` は `dist/client` と `dist/server` を出力するだけで `.output` ができません。試しに `vite.config.ts` から Nitro を外してこのビルドコマンドを実行すると、アダプタが次のエラーで止まりました。
+```python
+'tanstackstart': {
+    'detect_keys': ['@tanstack/react-start', '@tanstack/start'],
+},
+```
+
+同じファイルの `NODE_SERVER_BUILDS` には、TanStack Start の項目として `'root': '.output'` と `'entrypoint': 'server/index.mjs'` が書かれています。コメントには「TanStack Start and SolidStart build a Nitro server once the Nitro plugin is in their Vite config」とあり、Nitro のプラグインが入っている前提で設定を書いていることが分かります。スライドの一覧には載っていませんが、CLI は TanStack Start をちゃんと知っていたわけです。
+
+注意点として、`nitro` を入れていなくても同じ設定が書かれます。Vite の設定から Nitro を外した状態で `local init` を実行しても、警告は出ませんでした。Nitro を設定していないと `vite build` は `dist/client` と `dist/server` を出力するだけで `.output` ができません。試しに `vite.config.ts` から Nitro を外してこのビルドコマンドを実行すると、アダプタが次のエラーで止まりました。
 
 ```text
 Server "default" declares entrypoint "server/index.mjs", but .../.output/server/index.mjs is not a file. Point the entrypoint at the server file the build produces (for example "dist/server.js", not "dist").
 ```
 
-TanStack Start の v1.168 以降は Nitro を内蔵していないので、`nitro` の追加を忘れないようにしてください。
+今の TanStack Start は Nitro を内蔵していないので、`nitro` の追加を忘れないようにしてください。
 
 ## デプロイ
 
@@ -131,6 +142,8 @@ DeploymentID kv3qugtzl5 created in Environment preview!
   ✓ Deployment succeeded! (24s)
 ```
 
+（URL などを表示する行は省略しています）
+
 コマンドを打ってから URL が返ってくるまで 42 秒でした。うたい文句どおり 1 分を切っています。最後に CLI 自身が URL に 200 が返ることまで確認してくれるのも親切です。
 
 開いてみると、ちゃんとサーバーで描画されたページが返ってきます。
@@ -147,7 +160,7 @@ aws amplifygen3 logs get --log-type deployment --deployment-id kv3qugtzl5
 
 ## ドキュメントにない部分を OSS で読む
 
-ここからが本題です。`adapter-nodejs` が何をしているのかは、ユーザーガイドには書かれていません。代わりに、アダプタやクライアント SDK は [aws-amplifygen3/amplifygen3](https://github.com/aws-amplifygen3/amplifygen3) で Apache-2.0 として公開されています。
+ここからが本題です。`adapter-nodejs` が何をしているのかは、ユーザーガイドには書かれていません。代わりに、アダプタやクライアント SDK は [aws-amplifygen3/amplifygen3](https://github.com/aws-amplifygen3/amplifygen3) で Apache-2.0 として公開されています。先ほど見たように、CLI 側のロジックは aws/aws-cli の中にあります。
 
 ### リポジトリの地図
 
@@ -170,7 +183,7 @@ Node.js サーバーまわりで一番情報が多いのは `packages/adapters/j
     ├── index.js
     ├── lifecycle-*.js
     ├── package.json
-    └── app/          # .output の中身（nitro.json、public/、server/）
+    └── app/          # .output の中身（nitro.json、package.json、public/、server/）
 ```
 
 `deployment-manifest.json` は次のとおりです。
@@ -196,17 +209,17 @@ Node.js サーバーまわりで一番情報が多いのは `packages/adapters/j
 }
 ```
 
-すべてのパスが `default` という compute に向いていて、`staticAssets` は空です。README の言葉でいうと「Standalone server」で、サーバーがすべてのリクエストを受け持つ構成です。`/assets/*.js` のような静的ファイルもエッジから直接返すのではなく、Lambda 上の Nitro が返し、それを CloudFront がキャッシュします。実際、アセットには Nitro が付けた `cache-control: public, max-age=31536000, immutable` が付いていました。ランタイムが `NodeJs-24.x` 固定なのも、さっきの v24.22.3 と一致します。
+すべてのパスが `default` という compute に向いていて、`staticAssets` は空です。README の言葉でいうと「Standalone server」で、サーバーがすべてのリクエストを受け持つ構成です。`/assets/*.js` のような静的ファイルも、エッジに置かれたファイルではなく Lambda 上の Nitro が返します。アセットには Nitro が付けた `cache-control: public, max-age=31536000, immutable` が付いていました。スライドでは Amplify のキャッシュはフレームワークのキャッシュ設定に従うと説明されていたので、2 回目以降はキャッシュから返るはずですが、今回はキャッシュヒットまでは確認していません。ランタイムが `NodeJs-24.x` 固定なのも、さっきの v24.22.3 と一致します。
 
-旧 Amplify Hosting を使ったことがある人は、[deployment specification](https://docs.aws.amazon.com/amplify/hosting/userguide/ssr-deployment-specification.html) の `.amplify-hosting/deploy-manifest.json` を思い出すかもしれません。名前は似ていますが、Gen 3 のマニフェストは出力先が `.amplify` で、`computeResources` や `framework` ではなく `compute`、`routes`、`staticAssets` という形になっていて、別物です。旧ドキュメントの仕様を Gen 3 に当てはめないよう注意してください。
+旧 Amplify Hosting を使ったことがある人は、[deployment specification](https://docs.aws.amazon.com/amplify/hosting/userguide/ssr-deployment-specification.html) の `.amplify-hosting/deploy-manifest.json` を思い出すかもしれません。名前は似ていますが別物です。出力先が `.amplify-hosting` から `.amplify` に変わり、旧形式の `computeResources`（配列）は `compute`（名前をキーにしたオブジェクト）になり、`framework` の代わりに `staticAssets` が入っています。`version` と `routes` はどちらの形式にもあります。旧ドキュメントの仕様を Gen 3 に当てはめないよう注意してください。
 
-`--no-trace` も README で意味が分かります。既定では、エントリポイントから import をたどって必要な依存だけを詰め込みます（dependency tracing）。`--no-trace` を付けると、プロジェクト全体をそのままパッケージします。今回はプロジェクトのルートとして `.output` を渡していて、Nitro がすでに依存をバンドル済みなので、`.output` を丸ごと詰めればよいわけです。
+`--no-trace` も README で意味が分かります。既定では、エントリポイントから import をたどって必要な依存だけを詰め込みます（dependency tracing）。`--no-trace` を付けると、プロジェクト全体をそのままパッケージします。今回はプロジェクトのルートとして `.output` を渡しているので、`.output` が丸ごと詰め込まれます。理由は CLI 側の `framework.py` のコメントに書かれていて、Nitro がサーバーの読み込むものをすでにコピー済みであることと、Nitro のサーバーが `public/` をディスクから読むので、トレースすると取りこぼしてしまうことの 2 つでした。
 
 ### Lambda の上でサーバーを起動する仕組み
 
 `compute/default/index.js` の中身は、`nodejs-server-runtime` をバンドルした起動用のラッパーです。この README によると、ラッパーは `AWS_LAMBDA_HTTP_ENDPOINT` 環境変数から待ち受けアドレスを読み、それを `HOST` と `PORT` としてサーバーに渡してから、サーバーのエントリを import します。そのあと `/` へのヘルスチェックで起動を待ち、`SIGTERM` を受けたら猶予時間（既定 500 ms）のあとで終了します。
 
-スライドによると、Gen 3 のサーバーコードは Lambda Web Functions の上で動きます。リクエストは CloudFront + AWS WAF、Amplify のキャッシュを通ってから、このラッパーが起動した Nitro に届きます。図にするとこうなります（DVT344 のスライドと OSS の README から作成）。
+スライドによると、Gen 3 のサーバーコードは Lambda Web Functions の上で動きます。スライドの経路図は Next.js の例でしたが、今回のレスポンスにも `server: CloudFront` と `x-amplify-cache: Miss` のヘッダが付いていたので、同じように CloudFront + AWS WAF、Amplify のキャッシュを通ってから、このラッパーが起動した Nitro に届いていると考えられます。図にするとこうなります（DVT344 のスライド、OSS の README、実際のレスポンスヘッダから作成）。
 
 ![構成図](../../assets/amplify-gen3-tanstack-start/architecture.svg)
 
@@ -235,12 +248,12 @@ Node.js サーバーをデプロイするなら、README の「Current limits」
 
 ## 使ってみて気になったところ
 
-ビルドログに `npm warn exec The following package was not found and will be installed: @aws-amplifygen3/adapter-nodejs@1.0.0` と出ていました。`local init` が書くビルドコマンドは `npx` なので、ビルドのたびにその時点の最新版を取りに行きます。バージョンを固定したい場合は、`@aws-amplifygen3/adapter-nodejs` を devDependencies に入れておくとよさそうです。
+ビルドログに `npm warn exec The following package was not found and will be installed: @aws-amplifygen3/adapter-nodejs@1.0.0` と出ていました。`local init` が書くビルドコマンドは `npx` なので、ビルドのたびにその時点の最新版を取りに行きます。バージョンを固定したい場合は、`@aws-amplifygen3/adapter-nodejs` を devDependencies に入れておくとよさそうです。`npx` はローカルに入っているパッケージがあればそれを使いますし、CLI の `framework.py` を見ても、TanStack Start 向けのアダプタは `'dev': True`、つまり開発用の依存としてアプリに入れる前提で定義されていました。
 
 `amplify.jsonc` には `servers` ブロックでサーバーの設定を書く方法もあると README には書かれています。ただ、公開されている JSON Schema にはまだ載っていないそうなので、今回は `local init` が書いたコマンド引数の形をそのまま使いました。
 
 ## おわりに
 
-TanStack Start は公式の対応一覧には載っていませんが、`local init` が TanStack Start を認識して、Nitro + `adapter-nodejs` の設定を書いてくれました。こちらで手を入れたのは、Vite の設定に Nitro を足すことだけです。以前の Amplify Hosting では Nitro の `aws_amplify` プリセットを使っていましたが、Gen 3 では `node-server` プリセットの出力をそのまま Lambda Web Functions で動かす形に変わっています。
+TanStack Start は公式の対応一覧には載っていませんが、`local init` が TanStack Start を認識して、Nitro + `adapter-nodejs` の設定を書いてくれました。こちらで手を入れたのは、Vite の設定に Nitro を足すことだけです。以前の Amplify Hosting では Nitro の `aws_amplify` プリセットを使っていましたが、今回は `node-server` プリセットの出力をそのまま Lambda Web Functions で動かす形になりました。
 
-ドキュメントがまだ追いついていない部分も、アダプタが OSS で公開されているので、README と生成物を読めば何が起きているかが分かります。今回は静的ファイルも Nitro から返す構成にしましたが、`deployment-manifest` を使えば静的ファイルをエッジから直接返す構成も作れそうです。そのあたりはまた別の記事で試してみます。
+ドキュメントがまだ追いついていない部分も、アダプタと CLI のソースが公開されているので、README、ソース、生成物を読めば何が起きているかが分かります。今回は静的ファイルも Nitro から返す構成にしましたが、`deployment-manifest` を使えば静的ファイルをエッジから直接返す構成も作れそうです。そのあたりはまた別の記事で試してみます。
