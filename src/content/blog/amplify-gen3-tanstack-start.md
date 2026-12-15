@@ -1,6 +1,6 @@
 ---
 title: 新しい AWS Amplify（Gen 3）に TanStack Start をデプロイして、OSS で仕組みを読む
-pubDate: "2026-12-14T09:00:00+09:00"
+pubDate: "2026-12-15T09:00:00+09:00"
 description: "re:Invent 2026 で発表された新しい AWS Amplify（Gen 3）に TanStack Start の SSR アプリをデプロイしました。ドキュメントには載っていない Node.js サーバー対応の中身を、公開されている OSS のアダプタから読み解きます。"
 ---
 
@@ -18,7 +18,7 @@ https://github.com/fossamagna/amplify-gen3-tanstack-start
 
 [DVT344 のスライド](https://serverlessland.com/reinvent2026/dvt344)では、Gen 3 の対象を「JavaScript apps and APIs, built with a framework or a plain Node server.」と説明していました。フレームワーク対応のスライドには、専用アダプタを持つ Next.js / Nuxt / Astro / SvelteKit と、「AUTODETECTED · 14 frameworks」として React Router、SolidStart、Vite、Angular などが並んでいます。TanStack Start はスライドのどちらの一覧にも入っていません。
 
-ただ、ユーザーガイドの [Frameworks](https://docs.aws.amazon.com/amplify/latest/userguide/frameworks.html) にある自動検出の一覧はスライドより長く、アダプタのある 4 つも含めて 23 のフレームワークが並んでいて、TanStack Start も入っています（2026 年 12 月 14 日時点）。実はこれに気づいたのは記事を書いている途中で、試している間はスライドの一覧だけを頼りにしていました。一覧にあるのは名前だけで、TanStack Start のサーバー部分がどう動くかまでは書かれていません。
+ただ、ユーザーガイドの [Frameworks](https://docs.aws.amazon.com/amplify/latest/userguide/frameworks.html) にある自動検出の一覧はスライドより多く、アダプタのある 4 つも含めて 23 のフレームワークが並んでいて、TanStack Start も入っています（2026 年 12 月 15 日時点）。実はこれに気づいたのは記事を書いている途中で、試している間はスライドの一覧だけを頼りにしていました。一覧にあるのは名前だけで、TanStack Start のサーバー部分がどう動くかまでは書かれていません。
 
 その次のスライドが「ANY NODE.JS SERVER」で、Node.js の `http`、Express、Hono が例に挙がり、次のビルドコマンドが紹介されていました。
 
@@ -69,7 +69,7 @@ export const Route = createFileRoute('/')({
 });
 ```
 
-## local init が書いた設定は予想と違った
+## local init が出力した設定
 
 `aws amplifygen3 local init` を実行します。このコマンドはローカルに `amplify.jsonc` を書くだけで、AWS 上には何も作りません。
 
@@ -112,7 +112,7 @@ Vite の静的サイト扱いにはならず、Nitro の出力を `adapter-nodej
 },
 ```
 
-同じファイルの `NODE_SERVER_BUILDS` には、TanStack Start の項目として `'root': '.output'` と `'entrypoint': 'server/index.mjs'` が書かれています。コメントには「TanStack Start and SolidStart build a Nitro server once the Nitro plugin is in their Vite config」とあり、Nitro のプラグインが入っている前提で設定を書いていることが分かります。スライドの一覧には載っていませんでしたが、ユーザーガイドの自動検出一覧にあるとおり、CLI は TanStack Start をちゃんと知っていたわけです。
+同じファイルの `NODE_SERVER_BUILDS` には、TanStack Start の項目として `'root': '.output'` と `'entrypoint': 'server/index.mjs'` が書かれています。コメントには「TanStack Start and SolidStart build a Nitro server once the Nitro plugin is in their Vite config」とあり、Nitro のプラグインが入っている前提で設定を書いていることが分かります。スライドの一覧には載っていませんでしたが、ユーザーガイドの自動検出一覧にあるとおり、CLI は TanStack Start をちゃんと検出してくれました。
 
 注意点として、`nitro` を入れていなくても同じ設定が書かれます。Vite の設定から Nitro を外した状態で `local init` を実行しても、警告は出ませんでした。Nitro を設定していないと `vite build` は `dist/client` と `dist/server` を出力するだけで `.output` ができません。試しに `vite.config.ts` から Nitro を外してこのビルドコマンドを実行すると、アダプタが次のエラーで止まりました。
 
@@ -146,7 +146,7 @@ DeploymentID kv3qugtzl5 created in Environment preview!
 
 （URL などを表示する行は省略しています）
 
-コマンドを打ってから URL が返ってくるまで 42 秒でした。うたい文句どおり 1 分を切っています。最後に CLI 自身が URL に 200 が返ることまで確認してくれるのも親切です。
+コマンドを打ってから URL が返ってくるまで 42 秒でした。うたい文句どおり 1 分を切っています。最後に CLI 自身が URL に 200 が返ることまで確認してくれるのも細かいけど親切だなと思いました。
 
 開いてみると、ちゃんとサーバーで描画されたページが返ってきます。
 
@@ -164,7 +164,7 @@ aws amplifygen3 logs get --log-type deployment --deployment-id kv3qugtzl5
 
 ここからが本題です。`adapter-nodejs` が何をしているのかは、ユーザーガイドには書かれていません。代わりに、アダプタやクライアント SDK は [aws-amplifygen3/amplifygen3](https://github.com/aws-amplifygen3/amplifygen3) で Apache-2.0 として公開されています。先ほど見たように、CLI 側のロジックは aws/aws-cli の中にあります。
 
-### リポジトリの地図
+### aws-amplifygen3/amplifygen3 のリポジトリ構成
 
 最初に、どこに何があるかを押さえておくと読みやすくなります。
 
@@ -217,9 +217,9 @@ Node.js サーバーまわりで一番情報が多いのは `packages/adapters/j
 
 `--no-trace` も README で意味が分かります。既定では、エントリポイントから import をたどって必要な依存だけを詰め込みます（dependency tracing）。`--no-trace` を付けると、プロジェクト全体をそのままパッケージします。今回はプロジェクトのルートとして `.output` を渡しているので、`.output` が丸ごと詰め込まれます。理由は CLI 側の `framework.py` のコメントに書かれていて、Nitro がサーバーの読み込むものをすでにコピー済みであることと、Nitro のサーバーが `public/` をディスクから読むので、トレースすると取りこぼしてしまうことの 2 つでした。
 
-### Lambda の上でサーバーを起動する仕組み
+### Lambda 上でサーバーを起動する仕組み
 
-`compute/default/index.js` の中身は、`nodejs-server-runtime` をバンドルした起動用のラッパーです。この README によると、ラッパーは `AWS_LAMBDA_HTTP_ENDPOINT` 環境変数から待ち受けアドレスを読み、それを `HOST` と `PORT` としてサーバーに渡してから、サーバーのエントリを import します。そのあと `/` へのヘルスチェックで起動を待ち、`SIGTERM` を受けたら猶予時間（既定 500 ms）のあとで終了します。
+`compute/default/index.js` の中身は、`nodejs-server-runtime` をバンドルした起動用のラッパーです。`nodejs-server-runtime` の README によると、ラッパーは `AWS_LAMBDA_HTTP_ENDPOINT` 環境変数から待ち受けアドレスを読み、それを `HOST` と `PORT` としてサーバーに渡してから、サーバーのエントリを import します。そのあと `/` へのヘルスチェックで起動を待ち、`SIGTERM` を受けたら猶予時間（既定 500 ms）のあとで終了します。
 
 スライドによると、Gen 3 のサーバーコードは Lambda Web Functions の上で動きます。スライドの経路図は Next.js の例でしたが、今回のレスポンスにも `server: CloudFront` と `x-amplify-cache: Miss` のヘッダが付いていたので、同じように CloudFront + AWS WAF、Amplify のキャッシュを通ってから、このラッパーが起動した Nitro に届いていると考えられます。図にするとこうなります（DVT344 のスライド、OSS の README、実際のレスポンスヘッダから作成）。
 
