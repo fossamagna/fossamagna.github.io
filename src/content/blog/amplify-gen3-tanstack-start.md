@@ -6,7 +6,7 @@ description: "re:Invent 2026 で発表された新しい AWS Amplify（Gen 3）�
 
 re:Invent 2026 の Developer Keynote で、作り直された AWS Amplify が発表されました。CLI のコマンドが `aws amplifygen3` なので、この記事では Gen 3 と呼びます。ホスティング、PostgreSQL、認証、Data API をひとつのサービスにまとめ直したもので、[What's New](https://aws.amazon.com/about-aws/whats-new/2026/11/reintroducing-aws-amplify-for-web-apps/) では「1 分以内に live URL まで行ける」とうたっています。
 
-現地でセッション「[Introducing the new AWS Amplify — a rebuild, on open source (DVT344)](https://serverlessland.com/reinvent2026/dvt344)」に参加したところ、Next.js などのフレームワークだけでなく、素の Node.js HTTP サーバーもデプロイできるという話がありました。ところが [公式ユーザーガイド](https://docs.aws.amazon.com/amplify/latest/userguide/welcome.html) のフレームワーク対応表に載っているのは Next.js、Nuxt、Astro、SvelteKit の 4 つだけで、Node.js サーバーの説明は見当たりません。
+現地でセッション「[Introducing the new AWS Amplify — a rebuild, on open source (DVT344)](https://serverlessland.com/reinvent2026/dvt344)」に参加したところ、Next.js などのフレームワークだけでなく、素の Node.js HTTP サーバーもデプロイできるという話がありました。ところが [公式ユーザーガイドの Frameworks](https://docs.aws.amazon.com/amplify/latest/userguide/frameworks.html) で個別に説明されているのは、アダプタのある Next.js、Nuxt、Astro、SvelteKit の 4 つだけで、Node.js サーバーをどうデプロイするかの説明は見当たりません。
 
 私は普段 TanStack Start を使っていて、これまでも [Amplify Hosting](/blog/amplify-hosting-tanstack-start) や [AWS Blocks](/blog/hosting-tanstack-start-ssr-on-aws-blocks) にデプロイしてきました。そこで今回は TanStack Start を Gen 3 にデプロイしてみて、ドキュメントに書かれていない部分を OSS のコードを読んで確かめます。
 
@@ -17,6 +17,8 @@ https://github.com/fossamagna/amplify-gen3-tanstack-start
 ## セッションで紹介された Node.js サーバー対応
 
 [DVT344 のスライド](https://serverlessland.com/reinvent2026/dvt344)では、Gen 3 の対象を「JavaScript apps and APIs, built with a framework or a plain Node server.」と説明していました。フレームワーク対応のスライドには、専用アダプタを持つ Next.js / Nuxt / Astro / SvelteKit と、自動検出される 14 のフレームワーク（React Router、SolidStart、Vite、Angular など）が並んでいます。TanStack Start はどちらにも入っていません。
+
+ただ、ユーザーガイドの [Frameworks](https://docs.aws.amazon.com/amplify/latest/userguide/frameworks.html) にある自動検出の一覧はスライドより長く、こちらには TanStack Start が入っています。実はこれに気づいたのは記事を書いている途中で、試している間はスライドの一覧だけを頼りにしていました。一覧にあるのは名前だけで、TanStack Start のサーバー部分がどう動くかまでは書かれていません。
 
 その次のスライドが「ANY NODE.JS SERVER」で、Node.js の `http`、Express、Hono が例に挙がり、次のビルドコマンドが紹介されていました。
 
@@ -110,7 +112,7 @@ Vite の静的サイト扱いにはならず、Nitro の出力を `adapter-nodej
 },
 ```
 
-同じファイルの `NODE_SERVER_BUILDS` には、TanStack Start の項目として `'root': '.output'` と `'entrypoint': 'server/index.mjs'` が書かれています。コメントには「TanStack Start and SolidStart build a Nitro server once the Nitro plugin is in their Vite config」とあり、Nitro のプラグインが入っている前提で設定を書いていることが分かります。スライドの一覧には載っていませんが、CLI は TanStack Start をちゃんと知っていたわけです。
+同じファイルの `NODE_SERVER_BUILDS` には、TanStack Start の項目として `'root': '.output'` と `'entrypoint': 'server/index.mjs'` が書かれています。コメントには「TanStack Start and SolidStart build a Nitro server once the Nitro plugin is in their Vite config」とあり、Nitro のプラグインが入っている前提で設定を書いていることが分かります。スライドの一覧には載っていませんでしたが、ユーザーガイドの自動検出一覧にあるとおり、CLI は TanStack Start をちゃんと知っていたわけです。
 
 注意点として、`nitro` を入れていなくても同じ設定が書かれます。Vite の設定から Nitro を外した状態で `local init` を実行しても、警告は出ませんでした。Nitro を設定していないと `vite build` は `dist/client` と `dist/server` を出力するだけで `.output` ができません。試しに `vite.config.ts` から Nitro を外してこのビルドコマンドを実行すると、アダプタが次のエラーで止まりました。
 
@@ -254,6 +256,6 @@ Node.js サーバーをデプロイするなら、README の「Current limits」
 
 ## おわりに
 
-TanStack Start は公式の対応一覧には載っていませんが、`local init` が TanStack Start を認識して、Nitro + `adapter-nodejs` の設定を書いてくれました。こちらで手を入れたのは、Vite の設定に Nitro を足すことだけです。以前の Amplify Hosting では Nitro の `aws_amplify` プリセットを使っていましたが、今回は `node-server` プリセットの出力をそのまま Lambda Web Functions で動かす形になりました。
+TanStack Start はアダプタこそありませんが、ユーザーガイドの自動検出一覧には入っていて、実際に `local init` が TanStack Start を認識して、Nitro + `adapter-nodejs` の設定を書いてくれました。こちらで手を入れたのは、Vite の設定に Nitro を足すことだけです。以前の Amplify Hosting では Nitro の `aws_amplify` プリセットを使っていましたが、今回は `node-server` プリセットの出力をそのまま Lambda Web Functions で動かす形になりました。
 
 ドキュメントがまだ追いついていない部分も、アダプタと CLI のソースが公開されているので、README、ソース、生成物を読めば何が起きているかが分かります。今回は静的ファイルも Nitro から返す構成にしましたが、`deployment-manifest` を使えば静的ファイルをエッジから直接返す構成も作れそうです。そのあたりはまた別の記事で試してみます。
