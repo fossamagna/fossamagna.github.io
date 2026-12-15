@@ -26,7 +26,7 @@ https://github.com/fossamagna/amplify-gen3-tanstack-start
 "build": "npx @aws-amplifygen3/adapter-nodejs build --entrypoint server.js"
 ```
 
-TanStack Start は Vite + Nitro でビルドすると Node.js サーバーとして動くので、この「plain Node server」の枠でデプロイできるはずです。ただ、Vite が自動検出の対象に入っているので、静的サイトとして扱われてしまうのではないかという心配もありました。公式ドキュメントでも、Vite の既定の出力先は `dist` と書かれています。
+TanStack Start は Vite + Nitro でビルドすると Node.js サーバーとして動くので、この「plain Node server」の枠でデプロイできるはずです。ただ、Vite が自動検出の対象に入っているので、静的サイトとして扱われてしまうのではないかという心配もありました。ユーザーガイドの [Configuration reference](https://docs.aws.amazon.com/amplify/latest/userguide/yml-specification-syntax.html) でも、Vite の出力先は `dist` と書かれています。
 
 ## サンプルアプリを用意する
 
@@ -211,7 +211,7 @@ Node.js サーバーまわりで一番情報が多いのは `packages/adapters/j
 }
 ```
 
-すべてのパスが `default` という compute に向いていて、`staticAssets` は空です。README の言葉でいうと「Standalone server」で、サーバーがすべてのリクエストを受け持つ構成です。`/assets/*.js` のような静的ファイルも、エッジに置かれたファイルではなく Lambda 上の Nitro が返します。アセットには Nitro が付けた `cache-control: public, max-age=31536000, immutable` が付いていました。スライドでは Amplify のキャッシュはフレームワークのキャッシュ設定に従うと説明されていたので、2 回目以降はキャッシュから返るはずですが、今回はキャッシュヒットまでは確認していません。ランタイムが `NodeJs-24.x` 固定なのも、さっきの v24.22.3 と一致します。
+すべてのパスが `default` という compute に向いていて、`staticAssets` は空です。README の言葉でいうと「Standalone server」で、サーバーがすべてのリクエストを受け持つ構成です。`/assets/*.js` のような静的ファイルも、エッジに置かれたファイルではなく Lambda 上の Nitro が返します。アセットには Nitro が付けた `cache-control: public, max-age=31536000, immutable` が付いていました。ユーザーガイドの [Caching](https://docs.aws.amazon.com/amplify/latest/userguide/caching.html) によると、エッジにキャッシュするかどうかはアプリが返す `Cache-Control` ヘッダで決まります。サーバーが描画したレスポンスをエッジに置くには `s-maxage` を付けるよう書かれていて、このヘッダには `s-maxage` がありません。それでも、アセットを取得し直すと `x-amplify-cache: Hit` が返り、Amplify のキャッシュから配信されていました。一方、HTML のほうは `cache-control: no-cache` で、毎回 `x-amplify-cache: Miss` です。ランタイムが `NodeJs-24.x` 固定なのも、さっきの v24.22.3 と一致します。
 
 旧 Amplify Hosting を使ったことがある人は、[deployment specification](https://docs.aws.amazon.com/amplify/hosting/userguide/ssr-deployment-specification.html) の `.amplify-hosting/deploy-manifest.json` を思い出すかもしれません。名前は似ていますが別物です。出力先が `.amplify-hosting` から `.amplify` に変わり、旧形式の `computeResources`（配列）は `compute`（名前をキーにしたオブジェクト）になり、`framework` の代わりに `staticAssets` が入っています。`version` と `routes` はどちらの形式にもあります。旧ドキュメントの仕様を Gen 3 に当てはめないよう注意してください。
 
