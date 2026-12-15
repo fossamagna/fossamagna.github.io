@@ -6,7 +6,7 @@ description: "re:Invent 2026 で発表された新しい AWS Amplify（Gen 3）�
 
 re:Invent 2026 の Developer Keynote で、作り直された AWS Amplify が発表されました。CLI のコマンドが `aws amplifygen3` なので、この記事では Gen 3 と呼びます。ホスティング、PostgreSQL、認証、Data API をひとつのサービスにまとめ直したもので、[What's New](https://aws.amazon.com/about-aws/whats-new/2026/11/reintroducing-aws-amplify-for-web-apps/) では「1 分以内に live URL まで行ける」とうたっています。
 
-現地でセッション「Introducing the new AWS Amplify — a rebuild, on open source (DVT344)」に参加したところ、Next.js などのフレームワークだけでなく、素の Node.js HTTP サーバーもデプロイできるという話がありました。ところが [公式ユーザーガイド](https://docs.aws.amazon.com/amplify/latest/userguide/welcome.html) のフレームワーク対応表に載っているのは Next.js、Nuxt、Astro、SvelteKit の 4 つだけで、Node.js サーバーの説明は見当たりません。
+現地でセッション「[Introducing the new AWS Amplify — a rebuild, on open source (DVT344)](https://serverlessland.com/reinvent2026/dvt344)」に参加したところ、Next.js などのフレームワークだけでなく、素の Node.js HTTP サーバーもデプロイできるという話がありました。ところが [公式ユーザーガイド](https://docs.aws.amazon.com/amplify/latest/userguide/welcome.html) のフレームワーク対応表に載っているのは Next.js、Nuxt、Astro、SvelteKit の 4 つだけで、Node.js サーバーの説明は見当たりません。
 
 私は普段 TanStack Start を使っていて、これまでも [Amplify Hosting](/blog/amplify-hosting-tanstack-start) や [AWS Blocks](/blog/hosting-tanstack-start-ssr-on-aws-blocks) にデプロイしてきました。そこで今回は TanStack Start を Gen 3 にデプロイしてみて、ドキュメントに書かれていない部分を OSS のコードを読んで確かめます。
 
@@ -16,7 +16,7 @@ https://github.com/fossamagna/amplify-gen3-tanstack-start
 
 ## セッションで紹介された Node.js サーバー対応
 
-DVT344 のスライドでは、Gen 3 の対象を「JavaScript apps and APIs, built with a framework or a plain Node server.」と説明していました。フレームワーク対応のスライドには、専用アダプタを持つ Next.js / Nuxt / Astro / SvelteKit と、自動検出される 14 のフレームワーク（React Router、SolidStart、Vite、Angular など）が並んでいます。TanStack Start はどちらにも入っていません。
+[DVT344 のスライド](https://serverlessland.com/reinvent2026/dvt344)では、Gen 3 の対象を「JavaScript apps and APIs, built with a framework or a plain Node server.」と説明していました。フレームワーク対応のスライドには、専用アダプタを持つ Next.js / Nuxt / Astro / SvelteKit と、自動検出される 14 のフレームワーク（React Router、SolidStart、Vite、Angular など）が並んでいます。TanStack Start はどちらにも入っていません。
 
 その次のスライドが「ANY NODE.JS SERVER」で、Node.js の `http`、Express、Hono が例に挙がり、次のビルドコマンドが紹介されていました。
 
