@@ -16,9 +16,9 @@ https://github.com/fossamagna/amplify-gen3-tanstack-start
 
 ## セッションで紹介された Node.js サーバー対応
 
-[DVT344 のスライド](https://serverlessland.com/reinvent2026/dvt344)では、Gen 3 の対象を「JavaScript apps and APIs, built with a framework or a plain Node server.」と説明していました。フレームワーク対応のスライドには、専用アダプタを持つ Next.js / Nuxt / Astro / SvelteKit と、自動検出される 14 のフレームワーク（React Router、SolidStart、Vite、Angular など）が並んでいます。TanStack Start はどちらにも入っていません。
+[DVT344 のスライド](https://serverlessland.com/reinvent2026/dvt344)では、Gen 3 の対象を「JavaScript apps and APIs, built with a framework or a plain Node server.」と説明していました。フレームワーク対応のスライドには、専用アダプタを持つ Next.js / Nuxt / Astro / SvelteKit と、「AUTODETECTED · 14 frameworks」として React Router、SolidStart、Vite、Angular などが並んでいます。TanStack Start はスライドのどちらの一覧にも入っていません。
 
-ただ、ユーザーガイドの [Frameworks](https://docs.aws.amazon.com/amplify/latest/userguide/frameworks.html) にある自動検出の一覧はスライドより長く、こちらには TanStack Start が入っています。実はこれに気づいたのは記事を書いている途中で、試している間はスライドの一覧だけを頼りにしていました。一覧にあるのは名前だけで、TanStack Start のサーバー部分がどう動くかまでは書かれていません。
+ただ、ユーザーガイドの [Frameworks](https://docs.aws.amazon.com/amplify/latest/userguide/frameworks.html) にある自動検出の一覧はスライドより長く、アダプタのある 4 つも含めて 23 のフレームワークが並んでいて、TanStack Start も入っています（2026 年 12 月 14 日時点）。実はこれに気づいたのは記事を書いている途中で、試している間はスライドの一覧だけを頼りにしていました。一覧にあるのは名前だけで、TanStack Start のサーバー部分がどう動くかまでは書かれていません。
 
 その次のスライドが「ANY NODE.JS SERVER」で、Node.js の `http`、Express、Hono が例に挙がり、次のビルドコマンドが紹介されていました。
 
