@@ -179,7 +179,7 @@ import { definePlugin } from 'nitro';
 export default definePlugin((nitroApp) => {
   nitroApp.hooks.hook('request', (event) => {
     const url = new URL(event.req.url);
-    console.log(`[request] ${event.req.method} ${url.pathname}`);
+    console.log(`[request] ${event.req.method} ${url.pathname}${url.search}`);
   });
 });
 ```
@@ -209,6 +209,23 @@ Nitro の `request` フックは、Nitro が `public/` のファイルを返す�
 存在しないアセットでも差が出ました。`/assets/nope.js` は、前回の構成ではリクエストのたびに Lambda まで届いて Nitro が 404 を返していました。今回の構成では `/assets/` のルートに `fallback` を付けていないので、static がそのまま `text/plain` の 404 を返し、Lambda は呼ばれません。
 
 ちなみに、Lambda 側のログでは HEAD のリクエストも GET として記録されていました。
+
+## fallback でクエリ文字列は落ちないか
+
+Nuxt アダプタのコードを読み返していたとき、気になるコメントを見つけました。サーバーハンドラ用のルートを static 優先のルートより前に置いている理由として、次のように書かれています。
+
+> A static-first rule from routeRules (a `/**` headers rule) would otherwise reach them through the fallback, which the platform serves without the query string.
+
+fallback 経由で compute に届くリクエストは、プラットフォームがクエリ文字列を付けずに渡すことがある、という意味に読めます。TanStack Router は検索パラメータをよく使うので、`/?page=2` の `?page=2` が Nitro に届かないと困ります。
+
+そこで、リクエストのログにクエリ文字列も出すようにして（上のプラグインの `${url.search}` の部分です）、今回の構成で確かめました。
+
+```text
+[request] GET /?probe=root1
+[request] GET /nope?probe=nope1
+```
+
+`/?probe=root1` も `/nope?probe=nope1` も、クエリ付きで Nitro に届いていました。同時に送った `/robots.txt?probe=r1` は static が返したので、ログには出ていません。少なくとも今回のように、`target` が static で `fallback` が compute のルートでは、クエリは落ちませんでした。Nuxt のコメントは headers ルールを前に置いた場合の話のようなので、マニフェストにヘッダーのルートを足すときは、もう一度確かめるつもりです。
 
 ## おわりに
 
