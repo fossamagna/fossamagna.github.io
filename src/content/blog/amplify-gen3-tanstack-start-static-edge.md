@@ -22,7 +22,7 @@ https://github.com/fossamagna/amplify-gen3-tanstack-start/tree/static-edge
 
 `/` を受け持つサーバーがあると静的ディレクトリが隠れてしまう、という理由です。`--route /api` のようにサーバーの受け持ちを接頭辞で絞れば通りますが、SSR アプリはどのパスでもページを描画するので、絞りようがありません。
 
-同じ README には、ほかのアダプタから `adapter-nodejs` を部品として呼ぶための API も載っていました。`contributeServer` という関数で、呼び出し側が用意した出力ディレクトリの `compute/<名前>/` にサーバーをパッケージし、マニフェストに入れるべき `compute` と `routes` を返してくれます。マニフェストそのものは呼び出し側が書きます。先ほどのチェックは CLI 側にあるので、`contributeServer` を直接呼べば引っかかりません。
+同じ README には、ほかのアダプタから `adapter-nodejs` を部品として呼ぶための API も載っていました。`contributeServer` という関数で、呼び出し側が用意した出力ディレクトリの `compute/<名前>/` にサーバーをパッケージし、マニフェストに入れるべき `compute` と `routes` を返してくれます。マニフェストそのものは呼び出し側が書きます。静的ディレクトリを渡さずにサーバーだけをパッケージさせれば、先ほどのチェックには引っかかりません。
 
 今回はこの `contributeServer` を使って、マニフェストを自分で組み立てることにしました。
 
@@ -85,7 +85,7 @@ await writeFile(path.join(outputDir, 'deployment-manifest.json'), `${JSON.string
 - `contributeServer` で Nitro のサーバーを `.amplify/compute/default/` にパッケージする。`projectRoot` に `.output`、`trace: false` を渡しているのは、前回 `local init` が書いた `adapter-nodejs build .output --entrypoint server/index.mjs --no-trace` と同じ条件にするため
 - マニフェストを組み立て、`@aws-amplifygen3/deployment-manifest` の `validateHostingManifest` でスキーマ検証してから書き出す
 
-`contributeServer` の `framework` には `null` を渡しています。ここにフレームワーク名を渡すと「そのフレームワークは専用のアダプタでパッケージするもの」と判断されてエラーになるので、あくまで素の Node.js サーバーとして渡します。
+`contributeServer` の `framework` には `null` を渡して、フレームワークのビルドではない素の Node.js サーバーとして扱わせています。静的ファイルは自分で `static/` に置くので、`adapter-nodejs` には静的ファイルがあることも伝えていません。
 
 `contributeServer` が返す `routes` は使っていません。中身は `/` 以下をすべて compute に送るルートで、これを先頭に置くと static が一度も使われなくなるからです。ルートは `buildManifest` で書きます。
 
@@ -136,7 +136,7 @@ await writeFile(path.join(outputDir, 'deployment-manifest.json'), `${JSON.string
 node node_modules/@aws-amplifygen3/deployment-manifest/dist/cjs/emulator/hosting-emulator.js --output-dir .amplify --port 8085
 ```
 
-起動すると `compute/default` のサーバーが子プロセスとして立ち上がり、`http://localhost:8085` でマニフェストどおりに振り分けてくれます。エミュレーターのコードを読むと、`target` が static でファイルが見つからないときは、元の URL のまま `fallback` を実行するようになっていました。コメントにも「`fallback: compute` is a valid SSR-rewrite manifest」とあり、SSR の書き換え用途として想定された使い方です。
+起動すると `compute/default` のサーバーが子プロセスとして立ち上がり、`http://localhost:8085` でマニフェストどおりに振り分けてくれます。エミュレーターのコードを読むと、`target` が static でファイルが見つからないときは、リクエストをそのまま `fallback` に渡すようになっていました。
 
 実際に `/` を開くと Nitro が描画した HTML が返り、`/assets/*.js` はヘッダーの名前が `Content-Type` のような大文字始まりで返ってきました。Nitro のレスポンスは小文字なので、static から返っていることがヘッダーだけで見分けられます。デプロイしてから原因を探すより、ここで確かめておくほうがずっと楽でした。
 
@@ -151,7 +151,7 @@ cache-control: no-cache
 x-amplify-cache: Miss
 ```
 
-`etag` が付いていて Nitro のレスポンスとは形が違うので、static から返っていることは分かります。ただ、何度取得しても `cache-control: no-cache` で `x-amplify-cache: Miss` のままでした。Amplify の static は、何も指定しないと `no-cache` で返すようです。前回は Nitro が `immutable` を付けていたのでキャッシュに載っていたのに、static に移したらかえってキャッシュされなくなってしまいました。
+`etag` が付いていて Nitro のレスポンスとは形が違うので、static から返っていることは分かります。ただ、2 回続けて取得しても `cache-control: no-cache` で `x-amplify-cache: Miss` のままでした。Amplify の static は、何も指定しないと `no-cache` で返すようです。前回は Nitro が `immutable` を付けていたのでキャッシュに載っていたのに、static に移したらかえってキャッシュされなくなってしまいました。
 
 Nuxt アダプタがアセットのルートにわざわざ `cacheControl` を付けていたのは、このためだったんですね。同じように `/assets/` のルートを先頭に足して再デプロイすると、ヘッダーはこう変わりました。
 
@@ -189,7 +189,7 @@ export default definePlugin((nitroApp) => {
 nitro({ preset: 'node-server', plugins: ['./server/plugins/request-log.ts'] })
 ```
 
-Nitro の `request` フックは、Nitro が `public/` のファイルを返す処理より前に呼ばれます。手元で `node .output/server/index.mjs` を起動して試すと、`/assets/*.js` へのリクエストもログに出ました。これで、Lambda まで届いたリクエストはすべて runtime ログに残ります。
+Nitro の `request` フックは、Nitro が `public/` のファイルを返す処理より前に呼ばれます。手元で `node .output/server/index.mjs` を起動して試すと、`/assets/*.js` へのリクエストもログに出ました。これで、Lambda 上の Nitro に届いたリクエストは runtime ログに残ります。
 
 比較のために、ビルドスクリプトに全パスを compute に送る構成（前回と同じ形）も出せるオプションを付けて、同じコードを 2 つの構成でデプロイしました。
 
@@ -206,7 +206,7 @@ Nitro の `request` フックは、Nitro が `public/` のファイルを返す�
 
 前回の構成では、キャッシュに無ければ毎回 Lambda が呼ばれています。今回の構成では、同じように毎回 Miss なのに、ログには 1 行も出ていません。同じ時間に `/nope` にもリクエストを送っていて、そちらは 1 行出ているので、ログが取れていないわけではありません。`etag` の形も違っていて、`"17-…"` は Nitro の形式、32 桁の 16 進数は static の形式です。
 
-存在しないアセットでも差が出ました。`/assets/nope.js` は、前回の構成ではリクエストのたびに Lambda まで届いて Nitro が JSON の 404 を返していました。今回の構成では `/assets/` のルートに `fallback` を付けていないので、static がそのまま `text/plain` の 404 を返し、Lambda は呼ばれません。
+存在しないアセットでも差が出ました。`/assets/nope.js` は、前回の構成ではリクエストのたびに Lambda まで届いて Nitro が 404 を返していました。今回の構成では `/assets/` のルートに `fallback` を付けていないので、static がそのまま `text/plain` の 404 を返し、Lambda は呼ばれません。
 
 ちなみに、Lambda 側のログでは HEAD のリクエストも GET として記録されていました。
 
@@ -216,6 +216,6 @@ Nitro の `request` フックは、Nitro が `public/` のファイルを返す�
 
 やってみて分かったのは、static に移すだけでは不十分で、キャッシュの指定まで自分で書く必要があるということです。`cacheControl` を書かないと `no-cache` になり、前回の Nitro 任せの構成よりキャッシュが効かなくなります。公式アダプタがどう書いているかを読んでおいて助かりました。
 
-一方で、前回の構成でもアセットは 2 回目以降キャッシュから返っていたので、Lambda が呼ばれるのはキャッシュに無いときだけです。今回の構成で減らせるのは、キャッシュに無いときと、存在しないファイルへのリクエストの分になります。アクセスの多いサイトほど効いてきそうです。
+一方で、前回の構成でもアセットは 2 回目以降キャッシュから返っていたので、Lambda が呼ばれるのはキャッシュに無いときだけです。今回の構成で減らせるのは、キャッシュに無いときと、存在しないファイルへのリクエストの分になります。
 
 TanStack Start の公式対応（Issue #67）が出たら、どんなマニフェストを書くのか見比べてみたいと思います。
