@@ -1,7 +1,7 @@
 ---
 title: 新しい AWS Amplify（Gen 3）で TanStack Start の静的ファイルを static から配信する
 pubDate: "2026-12-18T09:00:00+09:00"
-description: "前回は TanStack Start の静的ファイルも Lambda 上の Nitro から返していました。今回は deployment-manifest を自分で組み立てて、静的ファイルを Amplify の static から返す構成を作り、本当に Lambda を通っていないかをログで確かめます。"
+description: "前回は TanStack Start の静的ファイルも Lambda 上の Nitro から返していました。今回は静的ファイルを Amplify の static から配信する構成を作り、Lambda が呼ばれていないことをログで確かめます。"
 ---
 
 [前回の記事](/blog/amplify-gen3-tanstack-start)では、TanStack Start の SSR アプリを新しい AWS Amplify（Gen 3）にデプロイしました。`aws amplifygen3 local init` が書いた設定のままだと、`deployment-manifest.json` のルートはすべて Lambda 上の Nitro に向いていて、`/assets/*.js` のような静的ファイルも Nitro が返していました。
