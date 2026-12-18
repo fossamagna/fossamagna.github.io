@@ -20,15 +20,39 @@ https://github.com/fossamagna/amplify-gen3-tanstack-start/tree/static-edge
 
 > The build stops when a server route of `/` would shadow a declared static directory.
 
-`/` を受け持つサーバーがあると静的ディレクトリが隠れてしまう、という理由です。`--route /api` のようにサーバーの受け持ちを接頭辞で絞れば通りますが、SSR アプリはどのパスでもページを描画するので、絞りようがありません。
+`/` を受け持つサーバーがあると静的ディレクトリが隠れてしまう、という理由です。チェックしているのは CLI の次のコードです。
+
+[nodejs/src/build/guards.ts#L40-L61](https://github.com/aws-amplifygen3/amplifygen3/blob/f8dc3722592a69d1e95258f13d839c4152f6adeb/packages/adapters/js/packages/nodejs/src/build/guards.ts#L40-L61):
+
+```ts raw_url=https://raw.githubusercontent.com/aws-amplifygen3/amplifygen3/f8dc3722592a69d1e95258f13d839c4152f6adeb/packages/adapters/js/packages/nodejs/src/build/guards.ts#L40-L61
+
+```
+
+ルートは先にマッチしたものが使われ、static の全パス用ルートはサーバーのルートの後ろに足されるので、`/` のサーバーがあると静的ファイルが一度も返らない、とエラーメッセージに書かれています。`--route /api` のようにサーバーの受け持ちを接頭辞で絞れば通りますが、SSR アプリはどのパスでもページを描画するので、絞りようがありません。
 
 同じ README には、ほかのアダプタから `adapter-nodejs` を部品として呼ぶための API も載っていました。`contributeServer` という関数で、呼び出し側が用意した出力ディレクトリの `compute/<名前>/` にサーバーをパッケージし、マニフェストに入れるべき `compute` と `routes` を返してくれます。マニフェストそのものは呼び出し側が書きます。静的ディレクトリを渡さずにサーバーだけをパッケージさせれば、先ほどのチェックには引っかかりません。
+
+[nodejs/src/contribute.ts#L203-L229](https://github.com/aws-amplifygen3/amplifygen3/blob/f8dc3722592a69d1e95258f13d839c4152f6adeb/packages/adapters/js/packages/nodejs/src/contribute.ts#L203-L229):
+
+```ts raw_url=https://raw.githubusercontent.com/aws-amplifygen3/amplifygen3/f8dc3722592a69d1e95258f13d839c4152f6adeb/packages/adapters/js/packages/nodejs/src/contribute.ts#L203-L229
+
+```
+
+コメントにも、`deployment-manifest.json` は呼び出し側が持ち、この関数は `<outputDir>/compute/<computeName>/` の中にしか書かないとあります。
 
 今回はこの `contributeServer` を使って、マニフェストを自分で組み立てることにしました。
 
 ## Nuxt アダプタのマニフェストを参考にする
 
-ルートの組み方は、公式の Nuxt アダプタが参考になります。Nuxt も Nitro を使うので、TanStack Start とビルド結果の形が近いからです。`packages/adapters/js/packages/nuxt/src/manifest-generator.ts` を読むと、ルートを上から次の順に並べていました（ルートは先にマッチしたものが使われます）。
+ルートの組み方は、公式の Nuxt アダプタが参考になります。Nuxt も Nitro を使うので、TanStack Start とビルド結果の形が近いからです。`manifest-generator.ts` の冒頭に、ルートを並べる順番が書かれています。
+
+[nuxt/src/manifest-generator.ts#L21-L31](https://github.com/aws-amplifygen3/amplifygen3/blob/f8dc3722592a69d1e95258f13d839c4152f6adeb/packages/adapters/js/packages/nuxt/src/manifest-generator.ts#L21-L31):
+
+```ts raw_url=https://raw.githubusercontent.com/aws-amplifygen3/amplifygen3/f8dc3722592a69d1e95258f13d839c4152f6adeb/packages/adapters/js/packages/nuxt/src/manifest-generator.ts#L21-L31
+
+```
+
+TanStack Start に関係するところだけ抜き出すと、上から次の順です（ルートは先にマッチしたものが使われます）。
 
 1. ハッシュ付きのアセット（`/_nuxt/**`）を static から返し、`cacheControl` に `public, max-age=31536000, immutable` を付ける
 2. 画像最適化やサーバーハンドラなど、Nuxt 固有のルート
@@ -138,6 +162,12 @@ node node_modules/@aws-amplifygen3/deployment-manifest/dist/cjs/emulator/hosting
 
 起動すると `compute/default` のサーバーが子プロセスとして立ち上がり、`http://localhost:8085` でマニフェストどおりに振り分けてくれます。エミュレーターのコードを読むと、`target` が static でファイルが見つからないときは、リクエストをそのまま `fallback` に渡すようになっていました。
 
+[deployment-manifest/src/emulator/hosting-emulator.ts#L348-L366](https://github.com/aws-amplifygen3/amplifygen3/blob/f8dc3722592a69d1e95258f13d839c4152f6adeb/packages/adapters/js/packages/deployment-manifest/src/emulator/hosting-emulator.ts#L348-L366):
+
+```ts raw_url=https://raw.githubusercontent.com/aws-amplifygen3/amplifygen3/f8dc3722592a69d1e95258f13d839c4152f6adeb/packages/adapters/js/packages/deployment-manifest/src/emulator/hosting-emulator.ts#L348-L366
+
+```
+
 実際に `/` を開くと Nitro が描画した HTML が返り、`/assets/*.js` はヘッダーの名前が `Content-Type` のような大文字始まりで返ってきました。Nitro のレスポンスは小文字なので、static から返っていることがヘッダーだけで見分けられます。デプロイしてから原因を探すより、ここで確かめておくほうがずっと楽でした。
 
 ## 1 回目のデプロイ、アセットがキャッシュされない
@@ -153,7 +183,15 @@ x-amplify-cache: Miss
 
 `etag` が付いていて Nitro のレスポンスとは形が違うので、static から返っていることは分かります。ただ、2 回続けて取得しても `cache-control: no-cache` で `x-amplify-cache: Miss` のままでした。Amplify の static は、何も指定しないと `no-cache` で返すようです。前回は Nitro が `immutable` を付けていたのでキャッシュに載っていたのに、static に移したらかえってキャッシュされなくなってしまいました。
 
-Nuxt アダプタがアセットのルートにわざわざ `cacheControl` を付けていたのは、このためだったんですね。同じように `/assets/` のルートを先頭に足して再デプロイすると、ヘッダーはこう変わりました。
+Nuxt アダプタがアセットのルートにわざわざ `cacheControl` を付けていたのは、このためだったんですね。
+
+[nuxt/src/manifest-generator.ts#L212-L223](https://github.com/aws-amplifygen3/amplifygen3/blob/f8dc3722592a69d1e95258f13d839c4152f6adeb/packages/adapters/js/packages/nuxt/src/manifest-generator.ts#L212-L223):
+
+```ts raw_url=https://raw.githubusercontent.com/aws-amplifygen3/amplifygen3/f8dc3722592a69d1e95258f13d839c4152f6adeb/packages/adapters/js/packages/nuxt/src/manifest-generator.ts#L212-L223
+
+```
+
+同じように `/assets/` のルートを先頭に足して再デプロイすると、ヘッダーはこう変わりました。
 
 ```text
 cache-control: public, max-age=31536000, immutable
@@ -214,7 +252,11 @@ Nitro の `request` フックは、Nitro が `public/` のファイルを返す�
 
 Nuxt アダプタのコードを読み返していたとき、気になるコメントを見つけました。サーバーハンドラ用のルートを static 優先のルートより前に置いている理由として、次のように書かれています。
 
-> A static-first rule from routeRules (a `/**` headers rule) would otherwise reach them through the fallback, which the platform serves without the query string.
+[nuxt/src/manifest-generator.ts#L68-L84](https://github.com/aws-amplifygen3/amplifygen3/blob/f8dc3722592a69d1e95258f13d839c4152f6adeb/packages/adapters/js/packages/nuxt/src/manifest-generator.ts#L68-L84):
+
+```ts raw_url=https://raw.githubusercontent.com/aws-amplifygen3/amplifygen3/f8dc3722592a69d1e95258f13d839c4152f6adeb/packages/adapters/js/packages/nuxt/src/manifest-generator.ts#L68-L84
+
+```
 
 fallback 経由で compute に届くリクエストは、プラットフォームがクエリ文字列を付けずに渡すことがある、という意味に読めます。TanStack Router は検索パラメータをよく使うので、`/?page=2` の `?page=2` が Nitro に届かないと困ります。
 
