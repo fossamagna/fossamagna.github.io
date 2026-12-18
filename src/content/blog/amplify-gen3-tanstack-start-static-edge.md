@@ -225,7 +225,31 @@ fallback 経由で compute に届くリクエストは、プラットフォー�
 [request] GET /nope?probe=nope1
 ```
 
-`/?probe=root1` も `/nope?probe=nope1` も、クエリ付きで Nitro に届いていました。同時に送った `/robots.txt?probe=r1` は static が返したので、ログには出ていません。少なくとも今回のように、`target` が static で `fallback` が compute のルートでは、クエリは落ちませんでした。Nuxt のコメントは headers ルールを前に置いた場合の話のようなので、マニフェストにヘッダーのルートを足すときは、もう一度確かめるつもりです。
+`/?probe=root1` も `/nope?probe=nope1` も、クエリ付きで Nitro に届いていました。同時に送った `/robots.txt?probe=r1` は static が返したので、ログには出ていません。少なくとも今回のように、`target` が static で `fallback` が compute のルートでは、クエリは落ちませんでした。
+
+ただ、Nuxt のコメントが想定しているルートは少し形が違います。Nuxt で `routeRules` に `'/**': { headers: { ... } }` を書くと、アダプタは次のルートを出力します。
+
+```json
+{
+  "source": "^/.*$",
+  "target": { "kind": "static" },
+  "headers": { "x-frame-options": "DENY" },
+  "fallback": { "kind": "compute", "computeName": "default" }
+}
+```
+
+今回の全パス用ルートに `headers` が付いただけの形です。Nuxt アダプタは、API のハンドラ（`server/api/**` など）がこのルートを通らないように、それらを compute に直接送るルートを前に置いています。
+
+そこで、全パス用ルートに `headers: { "x-static-edge": "catch-all" }` を付けた構成もデプロイし、GET と POST の両方で試しました。
+
+```text
+[request] GET /?probe=h-get1
+[request] POST /?probe=h-post1
+[request] GET /nope?probe=h-get2
+[request] POST /nope?probe=h-post2
+```
+
+`headers` があっても、POST でも、クエリは Nitro に届きました。レスポンスには static から返ったものにも Nitro から返ったものにも `x-static-edge: catch-all` が付いていて、ヘッダーのルートとしても機能しています。どういう条件でクエリが落ちるのかは、今回の検証では分かりませんでした。以前の挙動について書かれたコメントなのかもしれません。検索パラメータに頼るページを static 優先のルートの後ろに置くときは、念のため自分の構成で確かめておくのがよさそうです。
 
 ## おわりに
 
