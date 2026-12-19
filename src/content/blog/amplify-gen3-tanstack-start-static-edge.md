@@ -253,51 +253,6 @@ Nitro の `request` フックは、Nitro が `public/` のファイルを返す�
 
 存在しないアセットでも差が出ました。`/assets/nope.js` は、前回の構成ではリクエストのたびに Lambda まで届いて Nitro が 404 を返していました。今回の構成では `/assets/` のルートに `fallback` を付けていないので、static がそのまま `text/plain` の 404 を返し、Lambda は呼ばれません。
 
-### fallback でクエリ文字列は落ちないか
-
-Nuxt アダプタのコードを読み返していたとき、気になるコメントを見つけました。サーバーハンドラ用のルートを static 優先のルートより前に置いている理由として、次のように書かれています。
-
-[nuxt/src/manifest-generator.ts#L68-L84](https://github.com/aws-amplifygen3/amplifygen3/blob/f8dc3722592a69d1e95258f13d839c4152f6adeb/packages/adapters/js/packages/nuxt/src/manifest-generator.ts#L68-L84):
-
-```ts raw_url=https://raw.githubusercontent.com/aws-amplifygen3/amplifygen3/f8dc3722592a69d1e95258f13d839c4152f6adeb/packages/adapters/js/packages/nuxt/src/manifest-generator.ts#L68-L84
-
-```
-
-fallback 経由で compute に届くリクエストは、プラットフォームがクエリ文字列を付けずに渡すことがある、という意味に読めます。TanStack Router は検索パラメータをよく使うので、`/?page=2` の `?page=2` が Nitro に届かないと困ります。
-
-そこで、リクエストのログにクエリ文字列も出すようにして（上のプラグインの `${url.search}` の部分です）、今回の構成で確かめました。
-
-```text
-[request] GET /?probe=root1
-[request] GET /nope?probe=nope1
-```
-
-`/?probe=root1` も `/nope?probe=nope1` も、クエリ付きで Nitro に届いていました。同時に送った `/robots.txt?probe=r1` は static が返したので、ログには出ていません。少なくとも今回のように、`target` が static で `fallback` が compute のルートでは、クエリは落ちませんでした。
-
-ただ、Nuxt のコメントが想定しているルートは少し形が違います。Nuxt で `routeRules` に `'/**': { headers: { ... } }` を書くと、アダプタは次のルートを出力します。
-
-```json
-{
-  "source": "^/.*$",
-  "target": { "kind": "static" },
-  "headers": { "x-frame-options": "DENY" },
-  "fallback": { "kind": "compute", "computeName": "default" }
-}
-```
-
-今回の全パス用ルートに `headers` が付いただけの形です。Nuxt アダプタは、API のハンドラ（`server/api/**` など）がこのルートを通らないように、それらを compute に直接送るルートを前に置いています。
-
-そこで、全パス用ルートに `headers: { "x-static-edge": "catch-all" }` を付けた構成もデプロイし、GET と POST の両方で試しました。
-
-```text
-[request] GET /?probe=h-get1
-[request] POST /?probe=h-post1
-[request] GET /nope?probe=h-get2
-[request] POST /nope?probe=h-post2
-```
-
-`headers` があっても、POST でも、クエリは Nitro に届きました。レスポンスには static から返ったものにも Nitro から返ったものにも `x-static-edge: catch-all` が付いていて、ヘッダーのルートとしても機能しています。どういう条件でクエリが落ちるのかは、今回の検証では分かりませんでした。以前の挙動について書かれたコメントなのかもしれません。検索パラメータに頼るページを static 優先のルートの後ろに置くときは、念のため自分の構成で確かめておくのがよさそうです。
-
 ## おわりに
 
 `contributeServer` でサーバーを詰め、マニフェストを自分で書くだけで、静的ファイルは Amplify の static から、ページは Lambda 上の Nitro から返す構成が作れました。書いたのは数十行のスクリプトと、ルートを 2 本並べたマニフェストだけです。
