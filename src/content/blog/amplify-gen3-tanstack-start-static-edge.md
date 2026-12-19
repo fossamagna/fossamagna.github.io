@@ -32,7 +32,7 @@ https://github.com/fossamagna/amplify-gen3-tanstack-start/tree/static-edge
 
 同じ README には、ほかのアダプタから `adapter-nodejs` を部品として呼ぶための API も載っていました。`contributeServer` という関数で、やってくれるのは次の 2 つだけです。
 
-- 指定したディレクトリの `compute/<名前>/` に、サーバーのコードを Lambda で動く形にまとめる
+- 指定したディレクトリの `compute/<computeName>/` に、サーバーのコードを Lambda で動く形にまとめる
 - マニフェストの `compute` と `routes` に書く内容を、値として返す
 
 マニフェストのファイルは書かないので、返ってきた値をどう使うか、ルートをどう並べるかは呼び出し側で決められます。静的ディレクトリを渡さずにサーバーだけをパッケージさせれば、先ほどのチェックには引っかかりません。
