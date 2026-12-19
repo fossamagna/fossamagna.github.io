@@ -245,15 +245,13 @@ Nitro の `request` フックは、Nitro が `public/` のファイルを返す�
 | | すべて Nitro（前回の構成） | static 優先（今回の構成） |
 | --- | --- | --- |
 | `x-amplify-cache` | 6 回とも Miss | 6 回とも Miss |
-| runtime ログの `[request] GET /robots.txt` | 6 行 | 0 行 |
+| runtime ログの `[request] GET /robots.txt`[^head] | 6 行 | 0 行 |
 | `etag`[^etag] | `"17-ZZkC…"` | `"5e0bd1c2…"` |
 | `content-type` | `text/plain; charset=utf-8` | `text/plain` |
 
 前回の構成では、キャッシュに無ければ毎回 Lambda が呼ばれています。今回の構成では、同じように毎回 Miss なのに、ログには 1 行も出ていません。[^nope]
 
 存在しないアセットでも差が出ました。`/assets/nope.js` は、前回の構成ではリクエストのたびに Lambda まで届いて Nitro が 404 を返していました。今回の構成では `/assets/` のルートに `fallback` を付けていないので、static がそのまま `text/plain` の 404 を返し、Lambda は呼ばれません。
-
-ちなみに、Lambda 側のログでは HEAD のリクエストも GET として記録されていました。
 
 ### fallback でクエリ文字列は落ちないか
 
@@ -311,5 +309,7 @@ fallback 経由で compute に届くリクエストは、プラットフォー�
 TanStack Start の公式対応（Issue #67）が出たら、どんなマニフェストを書くのか見比べてみたいと思います。
 
 [^nope]: 同じ時間に `/nope` にもリクエストを送っていて、そちらは runtime ログに 1 行出ています。ログが取れていないわけではありません。
+
+[^head]: Lambda 側のログでは、HEAD のリクエストも GET として記録されていました。前回の構成の 6 行も、すべて `GET` になっています。
 
 [^etag]: `"17-…"` は Nitro が付ける形式です。static の `"5e0bd1c2…"` は 32 桁の 16 進数で、`robots.txt` の MD5 と一致していました。
