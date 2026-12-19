@@ -30,7 +30,12 @@ https://github.com/fossamagna/amplify-gen3-tanstack-start/tree/static-edge
 
 ルートは先にマッチしたものが使われ、static の全パス用ルートはサーバーのルートの後ろに足されるので、`/` のサーバーがあると静的ファイルが一度も返らない、とエラーメッセージに書かれています。`--route /api` のようにサーバーの受け持ちを接頭辞で絞れば通りますが、SSR アプリはどのパスでもページを描画するので、絞りようがありません。
 
-同じ README には、ほかのアダプタから `adapter-nodejs` を部品として呼ぶための API も載っていました。`contributeServer` という関数で、呼び出し側が用意した出力ディレクトリの `compute/<名前>/` にサーバーをパッケージし、マニフェストに入れるべき `compute` と `routes` を返してくれます。マニフェストそのものは呼び出し側が書きます。静的ディレクトリを渡さずにサーバーだけをパッケージさせれば、先ほどのチェックには引っかかりません。
+同じ README には、ほかのアダプタから `adapter-nodejs` を部品として呼ぶための API も載っていました。`contributeServer` という関数で、やってくれるのは次の 2 つだけです。
+
+- 指定したディレクトリの `compute/<名前>/` に、サーバーのコードを Lambda で動く形にまとめる
+- マニフェストの `compute` と `routes` に書く内容を、値として返す
+
+マニフェストのファイルは書かないので、返ってきた値をどう使うか、ルートをどう並べるかは呼び出し側で決められます。静的ディレクトリを渡さずにサーバーだけをパッケージさせれば、先ほどのチェックには引っかかりません。
 
 [nodejs/src/contribute.ts#L203-L229](https://github.com/aws-amplifygen3/amplifygen3/blob/f8dc3722592a69d1e95258f13d839c4152f6adeb/packages/adapters/js/packages/nodejs/src/contribute.ts#L203-L229):
 
