@@ -1,6 +1,6 @@
 ---
 title: 新しい AWS Amplify（Gen 3）で TanStack Start の静的ファイルを static から配信する
-pubDate: "2026-12-18T09:00:00+09:00"
+pubDate: "2026-12-20T09:00:00+09:00"
 description: "前回は TanStack Start の静的ファイルも Lambda 上の Nitro から返していました。今回は静的ファイルを Amplify の static から配信する構成を作り、Lambda が呼ばれていないことをログで確かめます。"
 ---
 
