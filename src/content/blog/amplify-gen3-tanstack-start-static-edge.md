@@ -1,6 +1,7 @@
 ---
 title: 新しい AWS Amplify（Gen 3）で TanStack Start の静的ファイルを static から配信する
 pubDate: "2026-12-20T09:00:00+09:00"
+updatedDate: "2026-12-21T09:00:00+09:00"
 description: "前回は TanStack Start の静的ファイルも Lambda 上の Nitro から返していました。今回は静的ファイルを Amplify の static から配信する構成を作り、Lambda が呼ばれていないことをログで確かめます。"
 ---
 
@@ -253,6 +254,40 @@ Nitro の `request` フックは、Nitro が `public/` のファイルを返す�
 
 存在しないアセットでも差が出ました。`/assets/nope.js` は、前回の構成ではリクエストのたびに Lambda まで届いて Nitro が 404 を返していました。今回の構成では `/assets/` のルートに `fallback` を付けていないので、static がそのまま `text/plain` の 404 を返し、Lambda は呼ばれません。
 
+### 応答時間を比べる
+
+記事を公開したあと、英語版に「static に移して応答時間は改善したか」というコメントをもらいました。測っていなかったので、アクセスログで比べてみました。
+
+アクセスログの各行には `origin_first_byte_latency_ms` という項目があり、キャッシュに無かったリクエストについて、オリジン（static または compute）が最初の 1 バイトを返すまでの時間が入っています。同じ preview 環境に構成を入れ替えながらデプロイし、`/robots.txt` と `/` に 100 回ずつリクエストを送って、この値の中央値を比べました。どちらのパスも毎回 Miss になるので、キャッシュの影響は入りません。
+
+| 構成 | `/robots.txt` | `/`（SSR） |
+| --- | --- | --- |
+| すべて Nitro（前回の構成） | 10ms | 10ms |
+| static 優先（今回の構成） | 26ms | 22ms |
+
+static から返した `robots.txt` は、Lambda 上の Nitro が返すより 16ms ほど遅くなりました。温まった Lambda なら、小さなファイルはメモリから返すほうが速いようです。[^runs]
+
+予想していなかったのは `/` のほうです。全パスを受けるルートは、まず static を探し、無ければ compute に回します。SSR のページは static に無いので、探す分の 12ms ほどが毎回上乗せされていました。
+
+そこで、`/assets/` だけを static に送り、それ以外はすべて compute に送る構成（ビルドスクリプトの `--variant split`）も測りました。マニフェストの `routes` はこうなります。`compute` と `staticAssets` は今回の構成と同じです。
+
+```json
+"routes": [
+  {
+    "source": "^/assets/.*$",
+    "target": { "kind": "static", "cacheControl": "public, max-age=31536000, immutable" }
+  },
+  {
+    "source": "^/.*$",
+    "target": { "kind": "compute", "computeName": "default" }
+  }
+]
+```
+
+全パスを受けるルートの `target` が static ではなく compute になり、`fallback` がなくなっています。この構成で測ると、`/robots.txt` は 9ms、`/` は 10ms でした。`/` は前回と同じ速さに戻ります。そのかわり、`robots.txt` のような `/assets/` の外の静的ファイルは Lambda から返ることになります。
+
+なお、手元から測った TTFB（Time to First Byte）は 85ms 前後で、ほとんどはエッジまでのネットワークの時間です。十数 ms の差を体感することはまず無いと思います。
+
 ## おわりに
 
 `contributeServer` でサーバーを詰め、マニフェストを自分で書くだけで、静的ファイルは Amplify の static から、ページは Lambda 上の Nitro から返す構成が作れました。書いたのは数十行のスクリプトと、ルートを 2 本並べたマニフェストだけです。
@@ -261,6 +296,8 @@ Nitro の `request` フックは、Nitro が `public/` のファイルを返す�
 
 一方で、前回の構成でもアセットは 2 回目以降キャッシュから返っていたので、Lambda が呼ばれるのはキャッシュに無いときだけです。今回の構成で減らせるのは、キャッシュに無いときと、存在しないファイルへのリクエストの分になります。
 
+しかも、減らせるのは Lambda の呼び出しで、応答時間ではありません。測ってみると、static から返すほうがむしろ遅く、キャッシュに無い SSR のページも static を探す分だけ遅くなっていました。`/assets/` の外に置く静的ファイルが少ないアプリなら、`/assets/` だけを static に送る構成のほうが合っていると思います。
+
 TanStack Start の公式対応（Issue #67）が出たら、どんなマニフェストを書くのか見比べてみたいと思います。
 
 [^nope]: 同じ時間に `/nope` にもリクエストを送っていて、そちらは runtime ログに 1 行出ています。ログが取れていないわけではありません。
@@ -268,3 +305,5 @@ TanStack Start の公式対応（Issue #67）が出たら、どんなマニフ�
 [^head]: Lambda 側のログでは、HEAD のリクエストも GET として記録されていました。前回の構成の 6 行も、すべて `GET` になっています。
 
 [^etag]: `"17-…"` は Nitro が付ける形式です。static の `"5e0bd1c2…"` は 32 桁の 16 進数で、`robots.txt` の MD5 と一致していました。
+
+[^runs]: 構成ごとに 2〜3 回ずつ測り、中央値はどの回も 1ms 以内の差でした。p90 も同じ傾向です。
